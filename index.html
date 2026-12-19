@@ -21,6 +21,9 @@ h1{font-size:22px;margin:0;line-height:1.1}
 .price{font-size:34px;font-weight:700;line-height:1}
 .chg{font-size:14px}
 .up{color:var(--buy)}.dn{color:var(--sell)}
+nav{display:flex;gap:8px;margin-top:12px}
+nav button{flex:1;background:var(--panel);color:var(--dim);border:1px solid var(--line)}
+nav button[aria-pressed=true]{background:var(--gold);color:#1a1400;border-color:var(--gold)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
 #sig{border-width:2px}
 #sig.buy{border-color:var(--buy)}#sig.sell{border-color:var(--sell)}
@@ -54,7 +57,7 @@ details summary{cursor:pointer;min-height:32px}
 <body>
 <header>
   <div>
-    <h1>إشارات الذهب · دقيقة</h1>
+    <h1 id="ttl">إشارات الذهب · دقيقة</h1>
     <div class="sub"><span id="sym">XAU</span> · هدف <span id="hMin" class="n">50</span> نقطة على الأقل · <span id="src">جاري التحميل…</span></div>
   </div>
   <div style="text-align:left">
@@ -62,6 +65,7 @@ details summary{cursor:pointer;min-height:32px}
     <div class="chg n" id="chg"></div>
   </div>
 </header>
+<nav><button id="tGold" type="button">الذهب</button><button id="tBtc" type="button">بيتكوين</button></nav>
 
 <section class="card" id="sig">
   <div class="sub" id="sigWhen">آخر فحص: —</div>
@@ -98,9 +102,11 @@ details summary{cursor:pointer;min-height:32px}
   <label>أقصى وقف (نقاط) <input id="cRisk" type="number" inputmode="decimal" min="10" step="5" value="50"></label>
   <label>قيمة النقطة بالدولار <input id="cPip" type="number" inputmode="decimal" step="0.01" value="0.1"></label>
   <label>السبريد (نقاط) <input id="cSpr" type="number" inputmode="decimal" step="1" value="3"></label>
+  <div id="goldOnly">
   <label>مفتاح Twelve Data <input id="cKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="الصق المفتاح هون" style="width:170px;direction:ltr"></label>
   <p class="note">لتشوف سعر XAU/USD الحقيقي، خود مفتاح مجاني من <a href="https://twelvedata.com/register" style="color:var(--gold)">twelvedata.com</a> والصقو هون. المفتاح بيضل على جهازك بس. بدون مفتاح، الموقع بيستعمل PAXG من Binance.</p>
-  <p class="note">عند أغلب الوسطاء، النقطة بالذهب = 0.10$، يعني 50 نقطة = 5$ حركة. إذا كان وسيطك بيحسب النقطة 0.01$، غيّرها هون.</p>
+  </div>
+  <p class="note" id="pipNote"></p>
 </section>
 
 <p class="note" id="foot"><span id="footSrc"></span> سعر وسيطك ممكن يختلف شوي، فاعتمد على <b>المسافات بالنقاط</b> مش على الأرقام بالحرف. هيدي أداة تحليل فني مش نصيحة مالية: فريم الدقيقة عالي المخاطر، وجرّب على حساب تجريبي أول شي.</p>
@@ -113,10 +119,16 @@ if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#111315'); tg.setBac
 
 const $ = id => document.getElementById(id);
 const DEMO = /demo/.test(location.search);
-const URLS = [
-  'https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1m&limit=1000',
-  'https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=1m&limit=1000'
-];
+// Two markets. Each keeps its own settings on this device.
+const MK = {
+  gold: { title: 'إشارات الذهب · دقيقة', bn: 'PAXGUSDT', store: 'goldcfg', def: { cMin: 50, cRisk: 50, cPip: 0.1, cSpr: 3 },
+    pipNote: 'عند أغلب الوسطاء، النقطة بالذهب = 0.10$، يعني 50 نقطة = 5$ حركة. إذا كان وسيطك بيحسب النقطة 0.01$، غيّرها هون.' },
+  btc: { title: 'إشارات البيتكوين · دقيقة', bn: 'BTCUSDT', store: 'btccfg', def: { cMin: 200, cRisk: 200, cPip: 1, cSpr: 10 },
+    pipNote: 'بالبيتكوين النقطة هون = 1$، يعني 200 نقطة = 200$ حركة. السبريد مهم كتير: حط السبريد الحقيقي عند وسيطك (بتشوفو بـ MT5 بالفرق بين Bid و Ask)، لأن السبريد العالي بيقلب النتيجة لخسارة.' }
+};
+let SYM = 'gold';
+try { SYM = location.hash === '#btc' ? 'btc' : location.hash === '#gold' ? 'gold' : (localStorage.getItem('sym') === 'btc' ? 'btc' : 'gold'); } catch (e) {}
+const URLS = () => ['https://data-api.binance.vision', 'https://api.binance.com'].map(h => h + '/api/v3/klines?symbol=' + MK[SYM].bn + '&interval=1m&limit=1000');
 const TZ = -new Date().getTimezoneOffset() * 60;
 
 // ---------- settings ----------
@@ -126,7 +138,27 @@ $('cKey').addEventListener('change', () => {
   try { localStorage.setItem('tdkey', $('cKey').value.trim()); } catch (e) {}
   bars = []; tdLast = 0; tdFail = ''; tick();
 });
-try { const s = JSON.parse(localStorage.getItem('goldcfg') || '{}'); keys.forEach(k => { if (s[k] != null) $(k).value = s[k]; }); } catch (e) {}
+function loadCfg() {
+  const m = MK[SYM];
+  keys.forEach(k => { $(k).value = m.def[k]; });
+  try { const s = JSON.parse(localStorage.getItem(m.store) || '{}'); keys.forEach(k => { if (s[k] != null) $(k).value = s[k]; }); } catch (e) {}
+  $('ttl').textContent = m.title; document.title = m.title.split(' · ')[0];
+  $('pipNote').textContent = m.pipNote;
+  $('goldOnly').hidden = SYM !== 'gold';
+  $('tGold').setAttribute('aria-pressed', SYM === 'gold'); $('tBtc').setAttribute('aria-pressed', SYM === 'btc');
+}
+loadCfg();
+function switchSym(sy) {
+  if (sy === SYM) return;
+  SYM = sy;
+  try { localStorage.setItem('sym', sy); history.replaceState(null, '', '#' + sy); } catch (e) {}
+  loadCfg();
+  bars = []; srcName = ''; lastSigKey = ''; tdLast = 0;
+  $('px').textContent = '—'; $('chg').textContent = ''; $('sigDir').textContent = 'جاري التحليل…'; $('sigMsg').textContent = ''; $('conds').innerHTML = '';
+  tick();
+}
+$('tGold').addEventListener('click', () => switchSym('gold'));
+$('tBtc').addEventListener('click', () => switchSym('btc'));
 const cfg = () => ({
   minP: Math.max(5, +$('cMin').value || 50),
   maxRiskP: Math.max(5, +$('cRisk').value || 50),
@@ -134,7 +166,7 @@ const cfg = () => ({
   spr: Math.max(0, +$('cSpr').value || 0)
 });
 keys.forEach(k => $(k).addEventListener('change', () => {
-  try { localStorage.setItem('goldcfg', JSON.stringify(Object.fromEntries(keys.map(x => [x, $(x).value])))); } catch (e) {}
+  try { localStorage.setItem(MK[SYM].store, JSON.stringify(Object.fromEntries(keys.map(x => [x, $(x).value])))); } catch (e) {}
   if (bars.length) analyse();
 }));
 
@@ -189,7 +221,7 @@ function evaluate(i, X, c) {
 }
 
 // Gold (XAU) trades Sun ~22:00 to Fri ~22:00 UTC. Weekend PAXG moves are thin and not usable.
-const closedAt = ms => { if (DEMO) return false; const d = new Date(ms), w = d.getUTCDay(), hr = d.getUTCHours(); return w === 6 || (w === 5 && hr >= 22) || (w === 0 && hr < 22); };
+const closedAt = ms => { if (DEMO || SYM === 'btc') return false; const d = new Date(ms), w = d.getUTCDay(), hr = d.getUTCHours(); return w === 6 || (w === 5 && hr >= 22) || (w === 0 && hr < 22); };
 let bars = [], chart, cs, l20, l50, l200, plines = [], lastSigKey = '';
 
 function initChart() {
@@ -323,6 +355,7 @@ async function loadTD() {
   const r = await fetch(u, { cache: 'no-store' });
   const j = await r.json();
   if (j.status !== 'ok' || !Array.isArray(j.values)) throw new Error(j.message || ('HTTP ' + r.status));
+  if (SYM !== 'gold') return false;
   const nb = j.values.map(v => ({ t: Date.parse(v.datetime.replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close })).filter(b => b.t && b.c).reverse();
   if (full) bars = nb;
   else {
@@ -334,11 +367,13 @@ async function loadTD() {
   return true;
 }
 async function loadBinance() {
-  for (const u of URLS) {
+  const sy = SYM;
+  for (const u of URLS()) {
     try {
       const r = await fetch(u, { cache: 'no-store' });
       if (!r.ok) continue;
       const j = await r.json();
+      if (sy !== SYM) return false;
       bars = j.map(k => ({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] }));
       srcName = 'bn';
       return true;
@@ -348,6 +383,12 @@ async function loadBinance() {
 }
 function setSrc() {
   const td = srcName === 'td';
+  if (SYM === 'btc') {
+    $('sym').textContent = 'BTC/USD';
+    $('src').textContent = 'مباشر · يتحدّث كل 15 ثانية';
+    $('footSrc').textContent = 'مصدر السعر: BTC/USDT من Binance، وهو قريب كتير من BTC/USD عند الوسطاء.';
+    return;
+  }
   $('sym').textContent = td ? 'XAU/USD' : 'PAXG';
   $('src').textContent = td ? 'مباشر · يتحدّث كل دقيقة' : 'مباشر · يتحدّث كل 15 ثانية';
   $('footSrc').textContent = td
@@ -356,7 +397,7 @@ function setSrc() {
 }
 async function load() {
   if (DEMO) { if (!bars.length) bars = demoBars(); $('src').textContent = 'بيانات تجريبية'; $('footSrc').textContent = 'بيانات تجريبية عشوائية، مش أسعار حقيقية.'; return true; }
-  if (tdKey()) {
+  if (SYM === 'gold' && tdKey()) {
     try { const ok = await loadTD(); tdFail = ''; setSrc(); return ok; }
     catch (e) {
       tdFail = String(e.message || e).slice(0, 200);
