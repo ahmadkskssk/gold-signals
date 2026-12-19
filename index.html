@@ -55,7 +55,7 @@ details summary{cursor:pointer;min-height:32px}
 <header>
   <div>
     <h1>إشارات الذهب · دقيقة</h1>
-    <div class="sub">XAU · هدف <span id="hMin" class="n">50</span> نقطة على الأقل · <span id="src">جاري التحميل…</span></div>
+    <div class="sub"><span id="sym">XAU</span> · هدف <span id="hMin" class="n">50</span> نقطة على الأقل · <span id="src">جاري التحميل…</span></div>
   </div>
   <div style="text-align:left">
     <div class="price n" id="px">—</div>
@@ -98,10 +98,12 @@ details summary{cursor:pointer;min-height:32px}
   <label>أقصى وقف (نقاط) <input id="cRisk" type="number" inputmode="decimal" min="10" step="5" value="50"></label>
   <label>قيمة النقطة بالدولار <input id="cPip" type="number" inputmode="decimal" step="0.01" value="0.1"></label>
   <label>السبريد (نقاط) <input id="cSpr" type="number" inputmode="decimal" step="1" value="3"></label>
+  <label>مفتاح Twelve Data <input id="cKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="الصق المفتاح هون" style="width:170px;direction:ltr"></label>
+  <p class="note">لتشوف سعر XAU/USD الحقيقي، خود مفتاح مجاني من <a href="https://twelvedata.com/register" style="color:var(--gold)">twelvedata.com</a> والصقو هون. المفتاح بيضل على جهازك بس. بدون مفتاح، الموقع بيستعمل PAXG من Binance.</p>
   <p class="note">عند أغلب الوسطاء، النقطة بالذهب = 0.10$، يعني 50 نقطة = 5$ حركة. إذا كان وسيطك بيحسب النقطة 0.01$، غيّرها هون.</p>
 </section>
 
-<p class="note" id="foot">مصدر السعر: PAXG/USDT من Binance، وهو توكن مربوط بأونصة ذهب ويمشي مع XAU/USD بفرق بسيط. سعر وسيطك ممكن يختلف كم دولار، فاعتمد على <b>المسافات بالنقاط</b> مش على الأرقام بالحرف. هيدي أداة تحليل فني مش نصيحة مالية: فريم الدقيقة عالي المخاطر، وجرّب على حساب تجريبي أول شي.</p>
+<p class="note" id="foot"><span id="footSrc"></span> سعر وسيطك ممكن يختلف شوي، فاعتمد على <b>المسافات بالنقاط</b> مش على الأرقام بالحرف. هيدي أداة تحليل فني مش نصيحة مالية: فريم الدقيقة عالي المخاطر، وجرّب على حساب تجريبي أول شي.</p>
 
 <script src="lwc.js"></script>
 <script>
@@ -119,6 +121,11 @@ const TZ = -new Date().getTimezoneOffset() * 60;
 
 // ---------- settings ----------
 const keys = ['cMin', 'cRisk', 'cPip', 'cSpr'];
+try { $('cKey').value = localStorage.getItem('tdkey') || ''; } catch (e) {}
+$('cKey').addEventListener('change', () => {
+  try { localStorage.setItem('tdkey', $('cKey').value.trim()); } catch (e) {}
+  bars = []; tdLast = 0; tdFail = ''; tick();
+});
 try { const s = JSON.parse(localStorage.getItem('goldcfg') || '{}'); keys.forEach(k => { if (s[k] != null) $(k).value = s[k]; }); } catch (e) {}
 const cfg = () => ({
   minP: Math.max(5, +$('cMin').value || 50),
@@ -302,21 +309,64 @@ function demoBars() {
   }
   return out;
 }
-async function load() {
-  if (DEMO) { if (!bars.length) bars = demoBars(); $('src').textContent = 'بيانات تجريبية'; return true; }
+// Twelve Data free plan: 800 requests a day. One full load, then 1 small request a minute
+// (every 10 minutes while the gold market is closed), so about 13 hours of open page a day.
+let tdLast = 0, tdFail = '', srcName = '';
+const tdKey = () => ($('cKey').value || '').trim();
+async function loadTD() {
+  const now = Date.now(), gap = closedAt(now) ? 600000 : 60000;
+  if (srcName === 'td' && bars.length && now - tdLast < gap) return true;
+  if (tdFail && now - tdLast < 300000) throw new Error(tdFail);
+  const full = srcName !== 'td' || !bars.length;
+  const u = 'https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=1min&timezone=UTC&outputsize=' + (full ? 1000 : 5) + '&apikey=' + encodeURIComponent(tdKey());
+  tdLast = now;
+  const r = await fetch(u, { cache: 'no-store' });
+  const j = await r.json();
+  if (j.status !== 'ok' || !Array.isArray(j.values)) throw new Error(j.message || ('HTTP ' + r.status));
+  const nb = j.values.map(v => ({ t: Date.parse(v.datetime.replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close })).filter(b => b.t && b.c).reverse();
+  if (full) bars = nb;
+  else {
+    const m = new Map(bars.map(b => [b.t, b]));
+    nb.forEach(b => m.set(b.t, b));
+    bars = [...m.values()].sort((a, b) => a.t - b.t).slice(-1000);
+  }
+  srcName = 'td';
+  return true;
+}
+async function loadBinance() {
   for (const u of URLS) {
     try {
       const r = await fetch(u, { cache: 'no-store' });
       if (!r.ok) continue;
       const j = await r.json();
       bars = j.map(k => ({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] }));
-      $('src').textContent = 'مباشر · يتحدّث كل 15 ثانية';
+      srcName = 'bn';
       return true;
     } catch (e) {}
   }
+  return false;
+}
+function setSrc() {
+  const td = srcName === 'td';
+  $('sym').textContent = td ? 'XAU/USD' : 'PAXG';
+  $('src').textContent = td ? 'مباشر · يتحدّث كل دقيقة' : 'مباشر · يتحدّث كل 15 ثانية';
+  $('footSrc').textContent = td
+    ? 'مصدر السعر: XAU/USD من Twelve Data.'
+    : 'مصدر السعر: PAXG/USDT من Binance، وهو توكن مربوط بأونصة ذهب ويمشي مع XAU/USD بفرق بسيط.' + (tdFail ? ' ما قدرت جيب XAU/USD من Twelve Data: ' + tdFail : '');
+}
+async function load() {
+  if (DEMO) { if (!bars.length) bars = demoBars(); $('src').textContent = 'بيانات تجريبية'; $('footSrc').textContent = 'بيانات تجريبية عشوائية، مش أسعار حقيقية.'; return true; }
+  if (tdKey()) {
+    try { const ok = await loadTD(); tdFail = ''; setSrc(); return ok; }
+    catch (e) {
+      tdFail = String(e.message || e).slice(0, 200);
+      if (srcName === 'td') bars = [];
+    }
+  }
+  if (await loadBinance()) { setSrc(); return true; }
   $('src').textContent = 'تعذّر جلب السعر';
   $('sigDir').textContent = 'ما قدرت جيب السعر';
-  $('sigMsg').textContent = 'تأكد من الإنترنت. إذا Binance محجوب ببلدك، جرّب VPN. وإذا بدك تشوف الواجهة بس، افتح الرابط مع ?demo=1 بآخرو.';
+  $('sigMsg').textContent = (tdFail ? 'Twelve Data: ' + tdFail + ' — ' : '') + 'تأكد من الإنترنت. إذا Binance محجوب ببلدك، جرّب VPN.';
   return false;
 }
 async function tick() { if (await load() && bars.length > 260) analyse(); }
