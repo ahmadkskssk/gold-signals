@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>إشارات الذهب</title>
+<meta name="description" content="أداة تحليل فني لإشارات الذهب على فريم الدقيقة مع هدف 50 نقطة على الأقل.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#111315;--panel:#1a1d20;--line:#2a2e33;--ink:#eef0f2;--dim:#9aa1a9;--gold:#d9a826;--buy:#1fb58f;--sell:#e5484d;--warn:#e0a33a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 "IBM Plex Sans Arabic",system-ui,sans-serif;padding:14px max(14px,env(safe-area-inset-right)) 40px max(14px,env(safe-area-inset-left));max-width:720px;margin-inline:auto}
+.n{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+header{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+h1{font-size:22px;margin:0;line-height:1.1}
+.sub{color:var(--dim);font-size:13px}
+.price{font-size:34px;font-weight:700;line-height:1}
+.chg{font-size:14px}
+.up{color:var(--buy)}.dn{color:var(--sell)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+#sig{border-width:2px}
+#sig.buy{border-color:var(--buy)}#sig.sell{border-color:var(--sell)}
+.dir{font-size:30px;font-weight:700;line-height:1.1}
+.lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.lv div{background:var(--bg);border-radius:10px;padding:8px}
+.lv b{display:block;font-size:18px}
+.lv span{font-size:13px;color:var(--dim)}
+ul{list-style:none;padding:0;margin:10px 0 0}
+li{display:flex;gap:8px;align-items:baseline;font-size:15px;padding:3px 0}
+li i{font-style:normal;width:18px;flex:none;text-align:center}
+.ok i{color:var(--buy)}.no i{color:var(--dim)}.no{color:var(--dim)}
+#chart{height:340px;margin-top:12px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}
+.stats b{display:block;font-size:22px}
+.stats span{font-size:13px;color:var(--dim)}
+h2{font-size:17px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:start}
+th{color:var(--dim);font-weight:400;font-size:13px}
+.scroll{overflow-x:auto}
+label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}
+input{font:inherit;font-size:16px;width:110px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
+input:focus,button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+button{font:inherit;min-height:44px;border-radius:10px;border:0;background:var(--gold);color:#1a1400;font-weight:700;padding:0 16px;cursor:pointer}
+.warn{color:var(--warn);font-size:14px}
+.note{font-size:13px;color:var(--dim);margin-top:8px}
+details summary{cursor:pointer;min-height:32px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>إشارات الذهب · دقيقة</h1>
+    <div class="sub">XAU · هدف <span id="hMin" class="n">50</span> نقطة على الأقل · <span id="src">جاري التحميل…</span></div>
+  </div>
+  <div style="text-align:left">
+    <div class="price n" id="px">—</div>
+    <div class="chg n" id="chg"></div>
+  </div>
+</header>
+
+<section class="card" id="sig">
+  <div class="sub" id="sigWhen">آخر فحص: —</div>
+  <div class="dir" id="sigDir">جاري التحليل…</div>
+  <div id="sigMsg" class="sub"></div>
+  <div class="lv" id="lv" hidden>
+    <div><span>الدخول</span><b class="n" id="lEn">—</b></div>
+    <div><span>الهدف TP</span><b class="n up" id="lTp">—</b><span class="n" id="lTpP"></span></div>
+    <div><span>الوقف SL</span><b class="n dn" id="lSl">—</b><span class="n" id="lSlP"></span></div>
+  </div>
+  <ul id="conds"></ul>
+</section>
+
+<div id="chart"></div>
+
+<section class="card">
+  <h2>كيف كانت الإشارات خلال آخر <span id="btSpan" class="n">—</span></h2>
+  <div class="stats">
+    <div><b class="n" id="sN">—</b><span>إشارة</span></div>
+    <div><b class="n" id="sW">—</b><span>نسبة الربح</span></div>
+    <div><b class="n" id="sP">—</b><span>صافي النقاط</span></div>
+    <div><b class="n" id="sR">—</b><span>متوسط R:R</span></div>
+  </div>
+  <p class="note">النتائج محسوبة على نفس الشموع المعروضة، بعد خصم السبريد. إذا لمس السعر الهدف والوقف بنفس الشمعة، بتنحسب الصفقة خسارة. الأداء الماضي ما بيضمن شي.</p>
+  <details>
+    <summary>سجلّ الإشارات</summary>
+    <div class="scroll"><table><thead><tr><th>الوقت</th><th>الاتجاه</th><th>الدخول</th><th>النتيجة</th></tr></thead><tbody id="hist"></tbody></table></div>
+  </details>
+</section>
+
+<section class="card">
+  <h2>الإعدادات</h2>
+  <label>أقل هدف (نقاط) <input id="cMin" type="number" inputmode="decimal" min="10" step="5" value="50"></label>
+  <label>أقصى وقف (نقاط) <input id="cRisk" type="number" inputmode="decimal" min="10" step="5" value="50"></label>
+  <label>قيمة النقطة بالدولار <input id="cPip" type="number" inputmode="decimal" step="0.01" value="0.1"></label>
+  <label>السبريد (نقاط) <input id="cSpr" type="number" inputmode="decimal" step="1" value="3"></label>
+  <p class="note">عند أغلب الوسطاء، النقطة بالذهب = 0.10$، يعني 50 نقطة = 5$ حركة. إذا كان وسيطك بيحسب النقطة 0.01$، غيّرها هون.</p>
+</section>
+
+<p class="note" id="foot">مصدر السعر: PAXG/USDT من Binance، وهو توكن مربوط بأونصة ذهب ويمشي مع XAU/USD بفرق بسيط. سعر وسيطك ممكن يختلف كم دولار، فاعتمد على <b>المسافات بالنقاط</b> مش على الأرقام بالحرف. هيدي أداة تحليل فني مش نصيحة مالية: فريم الدقيقة عالي المخاطر، وجرّب على حساب تجريبي أول شي.</p>
+
+<script src="lwc.js"></script>
+<script>
+{
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#111315'); tg.setBackgroundColor('#111315'); } catch (e) {} }
+
+const $ = id => document.getElementById(id);
+const DEMO = /demo/.test(location.search);
+const URLS = [
+  'https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1m&limit=1000',
+  'https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=1m&limit=1000'
+];
+const TZ = -new Date().getTimezoneOffset() * 60;
+
+// ---------- settings ----------
+const keys = ['cMin', 'cRisk', 'cPip', 'cSpr'];
+try { const s = JSON.parse(localStorage.getItem('goldcfg') || '{}'); keys.forEach(k => { if (s[k] != null) $(k).value = s[k]; }); } catch (e) {}
+const cfg = () => ({
+  minP: Math.max(5, +$('cMin').value || 50),
+  maxRiskP: Math.max(5, +$('cRisk').value || 50),
+  pip: Math.max(0.001, +$('cPip').value || 0.1),
+  spr: Math.max(0, +$('cSpr').value || 0)
+});
+keys.forEach(k => $(k).addEventListener('change', () => {
+  try { localStorage.setItem('goldcfg', JSON.stringify(Object.fromEntries(keys.map(x => [x, $(x).value])))); } catch (e) {}
+  if (bars.length) analyse();
+}));
+
+// ---------- indicators ----------
+function ema(a, n) { const k = 2 / (n + 1), o = []; let p = a[0]; for (let i = 0; i < a.length; i++) { p = i ? a[i] * k + p * (1 - k) : a[0]; o.push(p); } return o; }
+function rsi(c, n) {
+  const o = new Array(c.length).fill(50); let g = 0, l = 0;
+  for (let i = 1; i < c.length; i++) {
+    const d = c[i] - c[i - 1], up = Math.max(d, 0), dn = Math.max(-d, 0);
+    if (i <= n) { g += up / n; l += dn / n; } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; }
+    if (i >= n) o[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  }
+  return o;
+}
+function atr(h, l, c, n) {
+  const o = []; let a = h[0] - l[0];
+  for (let i = 0; i < c.length; i++) {
+    const tr = i ? Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])) : h[i] - l[i];
+    a = i < n ? (a * i + tr) / (i + 1) : (a * (n - 1) + tr) / n; o.push(a);
+  }
+  return o;
+}
+
+// ---------- strategy: trend pullback ----------
+// Buy: EMA50 above EMA200 and rising, price pulled back to EMA20 within last 6 bars,
+// RSI crossed back above 50 in last 3 bars, bullish close above previous high,
+// enough volatility for the target, stop behind the last 10-bar swing within the max risk.
+function evaluate(i, X, c) {
+  const { o, h, l, cl, e20, e50, e200, r, a } = X;
+  const tp = c.minP * c.pip, maxRisk = c.maxRiskP * c.pip;
+  const res = {};
+  for (const side of ['buy', 'sell']) {
+    const B = side === 'buy', s = B ? 1 : -1;
+    let touched = false, rsiCross = false;
+    for (let j = i - 5; j <= i; j++) if (B ? l[j] <= e20[j] : h[j] >= e20[j]) touched = true;
+    for (let j = i - 2; j <= i; j++) if (B ? (r[j] > 50 && r[j - 1] <= 50) : (r[j] < 50 && r[j - 1] >= 50)) rsiCross = true;
+    let sw = B ? Infinity : -Infinity;
+    for (let j = i - 9; j <= i; j++) sw = B ? Math.min(sw, l[j]) : Math.max(sw, h[j]);
+    const sl = sw - s * 0.3 * a[i], risk = Math.abs(cl[i] - sl);
+    const conds = [
+      ['الترند العام ' + (B ? 'صاعد' : 'هابط') + ': متوسط 50 ' + (B ? 'فوق' : 'تحت') + ' متوسط 200', s * (e50[i] - e200[i]) > 0 && s * (e50[i] - e50[i - 5]) > 0 && s * (cl[i] - e50[i]) > 0],
+      ['تصحيح: السعر رجع لمس متوسط 20', touched],
+      ['RSI ' + (B ? 'طلع فوق' : 'نزل تحت') + ' 50 من جديد', rsiCross],
+      ['شمعة تأكيد ' + (B ? 'خضرا سكّرت فوق قمة' : 'حمرا سكّرت تحت قاع') + ' اللي قبلها', B ? (cl[i] > o[i] && cl[i] > h[i - 1]) : (cl[i] < o[i] && cl[i] < l[i - 1])],
+      ['في حركة كافية لـ ' + c.minP + ' نقطة', a[i] * 6 >= tp],
+      ['الوقف ما بيتعدّى ' + c.maxRiskP + ' نقطة', risk <= maxRisk && risk >= 0.5 * a[i]]
+    ];
+    const tpD = Math.max(tp, 1.5 * risk);
+    res[side] = { side, conds, ok: conds.every(x => x[1]), score: conds.filter(x => x[1]).length, entry: cl[i], sl, tp: cl[i] + s * tpD, riskP: risk / c.pip, tpP: tpD / c.pip };
+  }
+  return res;
+}
+
+// Gold (XAU) trades Sun ~22:00 to Fri ~22:00 UTC. Weekend PAXG moves are thin and not usable.
+const closedAt = ms => { if (DEMO) return false; const d = new Date(ms), w = d.getUTCDay(), hr = d.getUTCHours(); return w === 6 || (w === 5 && hr >= 22) || (w === 0 && hr < 22); };
+let bars = [], chart, cs, l20, l50, l200, plines = [], lastSigKey = '';
+
+function initChart() {
+  chart = LightweightCharts.createChart($('chart'), {
+    layout: { background: { color: '#1a1d20' }, textColor: '#9aa1a9', fontFamily: 'IBM Plex Sans Arabic, sans-serif' },
+    grid: { vertLines: { color: '#22262a' }, horzLines: { color: '#22262a' } },
+    timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2a2e33' },
+    rightPriceScale: { borderColor: '#2a2e33' }, autoSize: true
+  });
+  cs = chart.addCandlestickSeries({ upColor: '#1fb58f', downColor: '#e5484d', wickUpColor: '#1fb58f', wickDownColor: '#e5484d', borderVisible: false });
+  const ln = (color, w) => chart.addLineSeries({ color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+  l20 = ln('#d9a826', 1); l50 = ln('#5b9cf0', 1); l200 = ln('#b06cd9', 2);
+}
+
+function analyse() {
+  const c = cfg();
+  $('hMin').textContent = c.minP;
+  const N = bars.length - 1; // last bar is still forming: analyse closed bars only
+  const o = bars.map(b => b.o), h = bars.map(b => b.h), l = bars.map(b => b.l), cl = bars.map(b => b.c);
+  const X = { o, h, l, cl, e20: ema(cl, 20), e50: ema(cl, 50), e200: ema(cl, 200), r: rsi(cl, 14), a: atr(h, l, cl, 14) };
+  const t = i => bars[i].t / 1000 + TZ;
+
+  // chart
+  cs.setData(bars.map((b, i) => ({ time: t(i), open: b.o, high: b.h, low: b.l, close: b.c })));
+  const line = (arr) => arr.map((v, i) => ({ time: t(i), value: v })).slice(200);
+  l20.setData(line(X.e20)); l50.setData(line(X.e50)); l200.setData(line(X.e200));
+
+  // backtest, one trade at a time
+  const sigs = []; let busy = -1;
+  const spr = c.spr * c.pip;
+  for (let i = 210; i < N; i++) {
+    if (i <= busy || closedAt(bars[i].t)) continue;
+    const ev = evaluate(i, X, c), s = ev.buy.ok ? ev.buy : ev.sell.ok ? ev.sell : null;
+    if (!s) continue;
+    const B = s.side === 'buy', k = { ...s, i, out: 'open', pips: 0 };
+    for (let j = i + 1; j < N && j <= i + 120; j++) {
+      const hitSl = B ? l[j] <= s.sl : h[j] >= s.sl, hitTp = B ? h[j] >= s.tp + spr : l[j] <= s.tp - spr;
+      if (hitSl) { k.out = 'sl'; k.pips = -s.riskP - c.spr; busy = j; break; }
+      if (hitTp) { k.out = 'tp'; k.pips = s.tpP; busy = j; break; }
+      if (j === i + 120) { k.out = 'time'; k.pips = (B ? cl[j] - s.entry : s.entry - cl[j]) / c.pip - c.spr; busy = j; }
+    }
+    if (k.out === 'open') busy = N;
+    sigs.push(k);
+  }
+
+  cs.setMarkers(sigs.map(s => ({ time: t(s.i), position: s.side === 'buy' ? 'belowBar' : 'aboveBar', color: s.side === 'buy' ? '#1fb58f' : '#e5484d', shape: s.side === 'buy' ? 'arrowUp' : 'arrowDown', text: s.side === 'buy' ? 'BUY' : 'SELL' })));
+
+  const done = sigs.filter(s => s.out !== 'open'), wins = done.filter(s => s.pips > 0);
+  $('sN').textContent = sigs.length;
+  $('sW').textContent = done.length ? Math.round(wins.length / done.length * 100) + '%' : '—';
+  const net = done.reduce((a, s) => a + s.pips, 0);
+  $('sP').textContent = done.length ? (net > 0 ? '+' : '') + Math.round(net) : '—';
+  $('sP').className = 'n ' + (net >= 0 ? 'up' : 'dn');
+  $('sR').textContent = sigs.length ? '1:' + (sigs.reduce((a, s) => a + s.tpP / s.riskP, 0) / sigs.length).toFixed(1) : '—';
+  const hrs = (bars[N].t - bars[210].t) / 3.6e6;
+  $('btSpan').textContent = hrs >= 1 ? Math.round(hrs) + ' ساعة' : Math.round(hrs * 60) + ' دقيقة';
+  const fmtT = i => new Date(bars[i].t).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const outTxt = { tp: 'هدف ✓', sl: 'وقف ✗', time: 'انتهى الوقت', open: 'مفتوحة' };
+  $('hist').innerHTML = sigs.slice().reverse().map(s => `<tr><td class="n">${fmtT(s.i)}</td><td class="${s.side === 'buy' ? 'up' : 'dn'}">${s.side === 'buy' ? 'شراء' : 'بيع'}</td><td class="n">${s.entry.toFixed(2)}</td><td>${outTxt[s.out]}${s.out === 'open' ? '' : ` <span class="n ${s.pips > 0 ? 'up' : 'dn'}">${s.pips > 0 ? '+' : ''}${Math.round(s.pips)}</span>`}</td></tr>`).join('') || '<tr><td colspan="4" class="sub">ما طلعت إشارات بهالفترة</td></tr>';
+
+  // live card
+  const last = sigs[sigs.length - 1], age = last ? (N - 1) - last.i : 99;
+  const live = last && last.out === 'open' && age <= 2 ? last : null;
+  plines.forEach(p => cs.removePriceLine(p)); plines = [];
+  const card = $('sig');
+  card.className = 'card' + (live ? ' ' + live.side : '');
+  $('lv').hidden = !live;
+  $('sigWhen').textContent = 'آخر شمعة مسكّرة: ' + fmtT(N - 1);
+  if (live) {
+    const B = live.side === 'buy';
+    $('sigDir').textContent = B ? 'شراء BUY' : 'بيع SELL';
+    $('sigDir').className = 'dir ' + (B ? 'up' : 'dn');
+    $('sigMsg').textContent = age === 0 ? 'إشارة جديدة على آخر شمعة. الدخول صالح للدقيقتين الجايين.' : 'الإشارة طلعت من ' + age + ' دقيقة. إذا السعر بعد قريب من الدخول، لسّا صالحة.';
+    $('lEn').textContent = live.entry.toFixed(2);
+    $('lTp').textContent = live.tp.toFixed(2); $('lTpP').textContent = '+' + Math.round(live.tpP) + ' نقطة';
+    $('lSl').textContent = live.sl.toFixed(2); $('lSlP').textContent = '-' + Math.round(live.riskP) + ' نقطة';
+    plines.push(cs.createPriceLine({ price: live.tp, color: '#1fb58f', lineWidth: 1, lineStyle: 2, title: 'TP' }));
+    plines.push(cs.createPriceLine({ price: live.sl, color: '#e5484d', lineWidth: 1, lineStyle: 2, title: 'SL' }));
+    plines.push(cs.createPriceLine({ price: live.entry, color: '#d9a826', lineWidth: 1, lineStyle: 0, title: 'دخول' }));
+    renderConds(live.conds);
+    const key = live.side + bars[live.i].t;
+    if (key !== lastSigKey && lastSigKey !== '') try { tg && tg.HapticFeedback.notificationOccurred('success'); } catch (e) {}
+    lastSigKey = key;
+  } else if (closedAt(Date.now())) {
+    if (lastSigKey === '') lastSigKey = 'none';
+    $('sigDir').textContent = 'سوق الذهب مسكّر';
+    $('sigDir').className = 'dir';
+    $('sigMsg').textContent = 'الذهب ما بيتداول بالويكند. السوق بيفتح ليلة الأحد حوالي 22:00 بتوقيت غرينتش، والإشارات بترجع وقتها.';
+    $('conds').innerHTML = '';
+  } else {
+    if (lastSigKey === '') lastSigKey = 'none';
+    const ev = evaluate(N - 1, X, c), best = ev.buy.score >= ev.sell.score ? ev.buy : ev.sell;
+    $('sigDir').textContent = 'ما في إشارة هلّق';
+    $('sigDir').className = 'dir';
+    $('sigMsg').textContent = last && last.out === 'open' ? 'في صفقة سابقة لسّا مفتوحة، فالأداة ما بتعطي إشارة جديدة لحد ما تسكّر.' : `أقرب اتجاه: ${best.side === 'buy' ? 'شراء' : 'بيع'} (${best.score} من ${best.conds.length} شروط). لازم تتحقق كلها.`;
+    renderConds(best.conds);
+  }
+
+  // header price
+  const p = bars[N].c, p0 = bars[Math.max(0, N - 60)].c, d = p - p0;
+  $('px').textContent = p.toFixed(2);
+  $('chg').textContent = (d >= 0 ? '+' : '') + d.toFixed(2) + ' خلال ساعة';
+  $('chg').className = 'chg n ' + (d >= 0 ? 'up' : 'dn');
+}
+
+function renderConds(conds) {
+  $('conds').innerHTML = conds.map(([t, ok]) => `<li class="${ok ? 'ok' : 'no'}"><i>${ok ? '✓' : '○'}</i><span>${t}</span></li>`).join('');
+}
+
+// ---------- data ----------
+function demoBars() {
+  const out = []; let p = 4300, t = Date.now() - 1000 * 60000; t -= t % 60000; let drift = 0;
+  for (let i = 0; i < 1000; i++) {
+    if (i % 120 === 0) drift = (Math.random() - 0.5) * 0.25;
+    const o = p, c = o + drift + (Math.random() - 0.5) * 2.4;
+    out.push({ t: t + i * 60000, o, c, h: Math.max(o, c) + Math.random() * 0.9, l: Math.min(o, c) - Math.random() * 0.9 }); p = c;
+  }
+  return out;
+}
+async function load() {
+  if (DEMO) { if (!bars.length) bars = demoBars(); $('src').textContent = 'بيانات تجريبية'; return true; }
+  for (const u of URLS) {
+    try {
+      const r = await fetch(u, { cache: 'no-store' });
+      if (!r.ok) continue;
+      const j = await r.json();
+      bars = j.map(k => ({ t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] }));
+      $('src').textContent = 'مباشر · يتحدّث كل 15 ثانية';
+      return true;
+    } catch (e) {}
+  }
+  $('src').textContent = 'تعذّر جلب السعر';
+  $('sigDir').textContent = 'ما قدرت جيب السعر';
+  $('sigMsg').textContent = 'تأكد من الإنترنت. إذا Binance محجوب ببلدك، جرّب VPN. وإذا بدك تشوف الواجهة بس، افتح الرابط مع ?demo=1 بآخرو.';
+  return false;
+}
+async function tick() { if (await load() && bars.length > 260) analyse(); }
+
+initChart();
+tick();
+setInterval(tick, 15000);
+}
+</script>
+</body>
+</html>
